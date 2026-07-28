@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>测试伪人</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="frame">
+<header>
+<div>+ 测试伪人 // TEST THE FAKE</div>
+<nav>
+<span>RANKING</span>
+<span>HISTORY</span>
+<span id="support">☕ SUPPORT</span>
+<span>● ONLINE 127</span>
+</nav>
+</header>
+
+<main>
+<section class="hero">
+<div class="status">
+SYSTEM STATUS <b>STABLE</b><br>
+VERSION 1.0.0
+</div>
+<h1>测试伪人</h1>
+<p>// 60秒聊天，判断对方是真人还是伪人</p>
+<div class="card">
+<label>ENTER YOUR NAME</label>
+<input id="name" maxlength="12" placeholder="输入昵称">
+<button onclick="startGame()">[ 开始测试 ]</button>
+</div>
+
+<div class="info">
+<div>
+ABOUT THIS GAME<br><br>
+&gt; 每局限时 60 秒<br>
+&gt; 最多 6 轮交流<br>
+&gt; 判断对方：真人 / 伪人
+</div>
+<div class="icon">▣ ? ▣</div>
+</div>
+</section>
+</main>
+
+<footer>TEST_FAKE // V1.0 &nbsp;&nbsp;&nbsp; MADE BY INDIE DEV</footer>
+</div>
+
+<div id="supportBox" class="modal">
+<div>
+<h3>支持作者 ¥3</h3>
+<div class="qr">二维码</div>
+<p>感谢支持项目维护</p>
+<button onclick="closeSupport()">关闭</button>
+</div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>

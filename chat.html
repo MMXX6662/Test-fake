@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>测试伪人-聊天</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="frame">
+<header>测试伪人 // CHAT SESSION <span>剩余时间 <b id="time">60</b>s</span></header>
+<div class="card">
+<div id="chat">SYSTEM: 对方已连接<br><br></div>
+<input id="msg" placeholder="输入消息">
+<button onclick="send()">发送</button>
+<br><button onclick="judge()">判断身份</button>
+</div></div>
+<script>
+let t=60;
+setInterval(()=>{if(t>0)document.getElementById("time").innerText=--t},1000);
+function send(){
+let m=document.getElementById("msg").value;
+if(!m)return;
+chat.innerHTML+="你："+m+"<br>";
+msg.value="";
+setTimeout(()=>chat.innerHTML+="对方：这个回答听起来很像真实的人类。<br>",500);
+}
+function judge(){alert("测试结束：等待身份揭晓");}
+</script></body></html>
