@@ -3,10 +3,12 @@
 
   const cfg = window.TEST_FAKE_CONFIG || {};
   const API_BASE = String(cfg.API_BASE || "").replace(/\/$/, "");
-  const MATCH_WAIT_MS = Number(cfg.MATCH_WAIT_MS || 8000);
+  const AI_FALLBACK_MIN_MS = Number(cfg.AI_FALLBACK_MIN_MS || 4500);
+  const AI_FALLBACK_MAX_MS = Number(cfg.AI_FALLBACK_MAX_MS || 10500);
   const GAME_SECONDS = Number(cfg.GAME_SECONDS || 60);
   const MAX_MESSAGES = Number(cfg.MAX_MESSAGES || 6);
   const STORAGE_KEY = "test_fake_v2_profile";
+  const PLAYER_ID_KEY = "test_fake_player_id";
 
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -19,6 +21,7 @@
     seconds: GAME_SECONDS,
     sentMessages: 0,
     nickname: "",
+    playerId: getPlayerId(),
     sessionStarted: false,
     judged: false,
     protocol: "",
@@ -34,6 +37,20 @@
     "本局尽量不用表情符号。"
   ];
 
+  function getPlayerId() {
+    let id = localStorage.getItem(PLAYER_ID_KEY);
+    if (id && /^[a-zA-Z0-9_-]{8,64}$/.test(id)) return id;
+    id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem(PLAYER_ID_KEY, id);
+    return id;
+  }
+
+  function randomBetween(min, max) {
+    const lo = Math.min(min, max);
+    const hi = Math.max(min, max);
+    return Math.floor(lo + Math.random() * (hi - lo + 1));
+  }
+
   function loadProfile() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
@@ -45,9 +62,7 @@
     }
   }
 
-  function saveProfile() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.profile));
-  }
+  function saveProfile() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.profile)); }
 
   function showView(id) {
     views.forEach((view) => view.classList.toggle("active", view.id === id));
@@ -62,17 +77,9 @@
     showToast.timer = setTimeout(() => toast.classList.remove("show"), 2200);
   }
 
-  function openDialog(dialog) {
-    if (!dialog.open) dialog.showModal();
-  }
-
-  function closeDialog(dialog) {
-    if (dialog.open) dialog.close();
-  }
-
-  function safeJsonParse(value) {
-    try { return JSON.parse(value); } catch { return null; }
-  }
+  function openDialog(dialog) { if (!dialog.open) dialog.showModal(); }
+  function closeDialog(dialog) { if (dialog.open) dialog.close(); }
+  function safeJsonParse(value) { try { return JSON.parse(value); } catch { return null; } }
 
   async function checkBackend() {
     const status = $("#backendStatus");
@@ -104,14 +111,10 @@
       const response = await fetch(`${API_BASE}/stats`, { signal: AbortSignal.timeout(4000) });
       const data = await response.json();
       $("#onlineCount").textContent = Number.isFinite(data.online) ? data.online : "--";
-    } catch {
-      $("#onlineCount").textContent = "--";
-    }
+    } catch { $("#onlineCount").textContent = "--"; }
   }
 
-  function websocketUrl() {
-    return API_BASE.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
-  }
+  function websocketUrl() { return API_BASE.replace(/^https:/, "wss:").replace(/^http:/, "ws:"); }
 
   function beginMatch() {
     const nickname = $("#nickname").value.trim();
@@ -129,7 +132,7 @@
 
     let socket;
     try {
-      socket = new WebSocket(`${websocketUrl()}/ws?nickname=${encodeURIComponent(nickname)}`);
+      socket = new WebSocket(`${websocketUrl()}/ws?nickname=${encodeURIComponent(nickname)}&playerId=${encodeURIComponent(state.playerId)}`);
     } catch {
       showToast("无法创建连接");
       showView("homeView");
@@ -137,16 +140,11 @@
     }
     state.socket = socket;
 
-    socket.addEventListener("open", () => {
-      $("#matchDetail").textContent = "已进入等待队列，正在寻找在线真人。";
-    });
-
+    socket.addEventListener("open", () => { $("#matchDetail").textContent = "已进入等待队列，正在寻找在线真人。"; });
     socket.addEventListener("message", (event) => {
       const data = safeJsonParse(event.data);
-      if (!data) return;
-      handleServerMessage(data);
+      if (data) handleServerMessage(data);
     });
-
     socket.addEventListener("close", () => {
       clearTimeout(state.fallbackTimer);
       if (state.judged) return;
@@ -159,56 +157,36 @@
         showView("homeView");
       }
     });
-
-    socket.addEventListener("error", () => {
-      $("#matchDetail").textContent = "连接出现异常，请检查 Worker 地址。";
-    });
+    socket.addEventListener("error", () => { $("#matchDetail").textContent = "连接出现异常，请检查 Worker 地址。"; });
   }
 
   function handleServerMessage(data) {
     switch (data.type) {
-      case "waiting":
+      case "waiting": {
         $("#matchStatus").textContent = "真人频道搜索中";
+        const randomWait = randomBetween(AI_FALLBACK_MIN_MS, AI_FALLBACK_MAX_MS);
         state.fallbackTimer = setTimeout(() => {
           sendSocket({ type: "fallback_ai" });
-          $("#matchStatus").textContent = "正在接入备用频道";
-          $("#matchDetail").textContent = "仍未找到真人，系统正在建立匿名对话。";
-        }, MATCH_WAIT_MS);
+          $("#matchStatus").textContent = "正在接入匿名频道";
+          $("#matchDetail").textContent = "频道仍在搜索，对手身份将在结算时公开。";
+        }, randomWait);
         break;
-      case "matched":
-        clearTimeout(state.fallbackTimer);
-        startSession();
-        break;
-      case "chat":
-        setTyping(false);
-        addMessage("opponent", data.text, data.at);
-        break;
-      case "typing":
-        setTyping(Boolean(data.active));
-        break;
-      case "system":
-        addSystemMessage(data.text || "系统消息");
-        break;
+      }
+      case "matched": clearTimeout(state.fallbackTimer); startSession(); break;
+      case "chat": setTyping(false); addMessage("opponent", data.text, data.at); break;
+      case "typing": setTyping(Boolean(data.active)); break;
+      case "system": addSystemMessage(data.text || "系统消息"); break;
       case "ai_unavailable":
         $("#matchStatus").textContent = "暂未找到真人";
         $("#matchDetail").textContent = "AI 接口尚未配置，请等待其他真人上线或稍后重试。";
         showToast("AI 接口未配置");
         break;
       case "peer_left":
-        setTyping(false);
-        addSystemMessage("对方已离开频道，本局中止。");
-        disableComposer(true);
-        clearInterval(state.gameTimer);
-        setTimeout(() => finishWithoutScore(), 900);
-        break;
-      case "result":
-        showResult(data);
-        break;
-      case "error":
-        showToast(data.message || "服务器拒绝了本次操作");
-        break;
-      default:
-        break;
+        setTyping(false); addSystemMessage("对方已离开频道，本局中止。"); disableComposer(true);
+        clearInterval(state.gameTimer); setTimeout(() => finishWithoutScore(), 900); break;
+      case "result": showResult(data); break;
+      case "error": showToast(data.message || "服务器拒绝了本次操作"); break;
+      default: break;
     }
   }
 
@@ -244,7 +222,7 @@
   function startSession() {
     state.sessionStarted = true;
     showView("gameView");
-    addSystemMessage("匿名频道建立成功。对方身份未知，计时开始。", new Date().toISOString());
+    addSystemMessage("匿名频道建立成功。对方身份未知，计时开始。");
     $("#messageInput").focus();
     state.gameTimer = setInterval(() => {
       state.seconds -= 1;
@@ -266,7 +244,6 @@
     if (!text) return;
     if (state.sentMessages >= MAX_MESSAGES) return showToast("你已经用完本局消息次数");
     if (!sendSocket({ type: "chat", text })) return;
-
     state.sentMessages += 1;
     $("#messageCount").textContent = String(state.sentMessages);
     addMessage("mine", text, new Date().toISOString());
@@ -304,14 +281,8 @@
     wrapper.scrollIntoView({ block: "end", behavior: "smooth" });
   }
 
-  function setTyping(active) {
-    $("#typingIndicator").classList.toggle("hidden", !active);
-  }
-
-  function disableComposer(disabled) {
-    $("#messageInput").disabled = disabled;
-    $("#sendButton").disabled = disabled;
-  }
+  function setTyping(active) { $("#typingIndicator").classList.toggle("hidden", !active); }
+  function disableComposer(disabled) { $("#messageInput").disabled = disabled; $("#sendButton").disabled = disabled; }
 
   function submitGuess(guess) {
     if (state.judged) return;
@@ -328,7 +299,7 @@
   function showResult(data) {
     const correct = Boolean(data.correct);
     const actualText = data.actual === "human" ? "真人" : "伪人";
-    const score = correct ? 100 : 0;
+    const score = Number.isFinite(data.score) ? data.score : (correct ? 100 : 0);
     $("#resultTitle").textContent = correct ? "判断正确" : "判断失误";
     $("#resultText").textContent = `对方的真实身份是：${actualText}`;
     $("#resultSymbol").textContent = correct ? "✓" : "×";
@@ -341,23 +312,13 @@
     state.profile.points += score;
     state.profile.games += 1;
     if (correct) state.profile.wins += 1;
-    state.profile.history.unshift({
-      at: new Date().toISOString(),
-      actual: data.actual,
-      correct,
-      persona: data.persona || "",
-      score
-    });
+    state.profile.history.unshift({ at: new Date().toISOString(), actual: data.actual, correct, persona: data.persona || "", score });
     state.profile.history = state.profile.history.slice(0, 20);
     saveProfile();
     openDialog($("#resultDialog"));
   }
 
-  function finishWithoutScore() {
-    resetSession();
-    showView("homeView");
-  }
-
+  function finishWithoutScore() { resetSession(); showView("homeView"); }
   function formatTime(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "";
@@ -367,81 +328,86 @@
   function renderHistory() {
     const target = $("#historyContent");
     const items = state.profile.history || [];
-    if (!items.length) {
-      target.innerHTML = '<div class="empty-state">暂无本机对局记录</div>';
-      return;
-    }
+    if (!items.length) { target.innerHTML = '<div class="empty-state">暂无本机对局记录</div>'; return; }
     const list = document.createElement("div");
     list.className = "record-list";
     items.forEach((record) => {
-      const row = document.createElement("div");
-      row.className = "record-row";
+      const row = document.createElement("div"); row.className = "record-row";
       const main = document.createElement("span");
       main.textContent = `${record.correct ? "✓" : "×"} 对方：${record.actual === "human" ? "真人" : "伪人"}${record.persona ? ` · ${record.persona}` : ""}`;
       const meta = document.createElement("span");
       meta.textContent = `${new Date(record.at).toLocaleDateString("zh-CN")}  +${record.score}`;
-      row.append(main, meta);
-      list.append(row);
+      row.append(main, meta); list.append(row);
     });
     target.replaceChildren(list);
   }
 
-  function renderRanking() {
+  async function renderRanking() {
+    const target = $("#rankingContent");
     const games = state.profile.games || 0;
     const wins = state.profile.wins || 0;
     const rate = games ? Math.round((wins / games) * 100) : 0;
     const points = state.profile.points || 0;
-    const title = points >= 1000 ? "身份审查官" : points >= 500 ? "频道观察员" : points >= 200 ? "怀疑主义者" : "新接入者";
-    $("#rankingContent").innerHTML = `
-      <div class="rank-card"><span>当前称号</span><strong>${title}</strong><span>${points} PTS</span></div>
-      <div class="rank-grid">
-        <div><b>${games}</b>总对局</div>
-        <div><b>${wins}</b>判断正确</div>
-        <div><b>${rate}%</b>正确率</div>
-      </div>`;
+    target.innerHTML = `
+      <div class="rank-grid leaderboard-summary">
+        <div><b>${points}</b>本机积分</div>
+        <div><b>${games}</b>本机对局</div>
+        <div><b>${rate}%</b>本机正确率</div>
+      </div>
+      <div class="empty-state">正在读取全站排行榜…</div>`;
+    try {
+      const response = await fetch(`${API_BASE}/leaderboard`, { signal: AbortSignal.timeout(7000) });
+      if (!response.ok) throw new Error("leaderboard failed");
+      const data = await response.json();
+      const rows = Array.isArray(data.items) ? data.items : [];
+      const container = document.createElement("div");
+      const head = document.createElement("div");
+      head.className = "leaderboard-head";
+      ["排名", "昵称", "积分", "胜场", "正确率"].forEach((text) => { const span=document.createElement("span"); span.textContent=text; head.append(span); });
+      const list = document.createElement("div"); list.className = "leaderboard-list";
+      if (!rows.length) {
+        const empty=document.createElement("div"); empty.className="empty-state"; empty.textContent="排行榜暂时为空"; list.append(empty);
+      } else {
+        rows.forEach((row, index) => {
+          const item = document.createElement("div");
+          item.className = `leaderboard-row${row.playerId === state.playerId ? " me" : ""}`;
+          const values = [String(index + 1), row.nickname || "匿名", `${Number(row.points || 0)} PTS`, String(Number(row.wins || 0)), `${Number(row.accuracy || 0)}%`];
+          values.forEach((value, i) => { const span=document.createElement("span"); span.textContent=value; span.className=i===0?"leaderboard-position":i===1?"leaderboard-name":i===2?"leaderboard-points":"leaderboard-stat"; item.append(span); });
+          list.append(item);
+        });
+      }
+      const note=document.createElement("p"); note.className="rank-note"; note.textContent="排行榜只保存匿名设备标识、昵称和累计战绩，不保存聊天内容。";
+      container.append(head,list,note);
+      target.querySelector(".empty-state")?.remove();
+      target.append(container);
+    } catch {
+      target.querySelector(".empty-state").textContent = "排行榜暂时无法连接";
+    }
   }
 
-  // UI bindings
   $("#nickname").value = state.profile.nickname || "";
   $("#nameCount").textContent = `${$("#nickname").value.length}/12`;
-  $("#nickname").addEventListener("input", (event) => {
-    $("#nameCount").textContent = `${event.target.value.length}/12`;
-  });
-  $("#nickname").addEventListener("keydown", (event) => {
-    if (event.key === "Enter") beginMatch();
-  });
+  $("#nickname").addEventListener("input", (event) => { $("#nameCount").textContent = `${event.target.value.length}/12`; });
+  $("#nickname").addEventListener("keydown", (event) => { if (event.key === "Enter") beginMatch(); });
   $("#startButton").addEventListener("click", beginMatch);
-  $("#cancelMatch").addEventListener("click", () => {
-    resetSession();
-    showView("homeView");
-  });
+  $("#cancelMatch").addEventListener("click", () => { resetSession(); showView("homeView"); });
   $("#chatForm").addEventListener("submit", submitMessage);
-  $("#messageInput").addEventListener("input", (event) => {
-    $("#messageLength").textContent = `${event.target.value.length}/180`;
-  });
+  $("#messageInput").addEventListener("input", (event) => { $("#messageLength").textContent = `${event.target.value.length}/180`; });
   $("#messageInput").addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      $("#chatForm").requestSubmit();
-    }
+    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); $("#chatForm").requestSubmit(); }
   });
   $("#judgeButton").addEventListener("click", () => openDialog($("#judgeDialog")));
   $$('[data-guess]').forEach((button) => button.addEventListener("click", () => submitGuess(button.dataset.guess)));
-  $("#playAgain").addEventListener("click", () => {
-    closeDialog($("#resultDialog"));
-    resetSession();
-    showView("homeView");
-  });
+  $("#playAgain").addEventListener("click", () => { closeDialog($("#resultDialog")); resetSession(); showView("homeView"); });
   $$('[data-close-dialog]').forEach((button) => button.addEventListener("click", () => closeDialog(button.closest("dialog"))));
   $$('[data-action="support"]').forEach((button) => button.addEventListener("click", () => openDialog($("#supportDialog"))));
   $('[data-action="history"]').addEventListener("click", () => { renderHistory(); openDialog($("#historyDialog")); });
-  $('[data-action="ranking"]').addEventListener("click", () => { renderRanking(); openDialog($("#rankingDialog")); });
+  $('[data-action="ranking"]').addEventListener("click", () => { openDialog($("#rankingDialog")); renderRanking(); });
   $('[data-action="home"]').addEventListener("click", () => {
     if (state.sessionStarted && !state.judged && !confirm("离开将结束当前对局，确定吗？")) return;
-    resetSession();
-    showView("homeView");
+    resetSession(); showView("homeView");
   });
-  $$('dialog').forEach((dialog) => dialog.addEventListener("click", (event) => {
+  $$("dialog").forEach((dialog) => dialog.addEventListener("click", (event) => {
     if (event.target === dialog && !dialog.classList.contains("result-dialog")) dialog.close();
   }));
   window.addEventListener("beforeunload", () => {

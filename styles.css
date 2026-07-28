@@ -246,7 +246,7 @@ main { flex: 1; }
 .persona-text { color: var(--muted); font-size: 12px; }
 .result-score { border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); padding: 15px; margin: 24px 0 4px; }
 .result-score b { color: var(--green); }
-.data-dialog { min-height: 300px; }
+.data-dialog { min-height: 300px; width: min(720px, calc(100% - 28px)); }
 .record-list { display: grid; gap: 9px; }
 .record-row { border-bottom: 1px solid var(--line-soft); padding: 10px 0; display: grid; grid-template-columns: 1fr auto; gap: 12px; font-size: 12px; }
 .record-row span:last-child { color: var(--muted); }
@@ -264,7 +264,7 @@ main { flex: 1; }
   .app-shell { width: 100%; min-height: 100vh; margin: 0; border-left: 0; border-right: 0; }
   .topbar { align-items: flex-start; padding: 16px; }
   .topnav { gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
-  .topnav button:nth-child(1), .topnav button:nth-child(2) { display: none; }
+  .topnav button:nth-child(2) { display: none; }
   .muted { display: none; }
   .system-card { position: static; margin: 0 auto 35px; }
   .home-view { padding-top: 32px; }
@@ -288,4 +288,36 @@ main { flex: 1; }
   .game-sidebar { grid-template-columns: 1fr; }
   .judge-grid, .rank-grid { grid-template-columns: 1fr; }
   .message { max-width: 88%; }
+}
+
+
+/* Global leaderboard */
+.leaderboard-summary { margin-bottom: 18px; }
+.leaderboard-head, .leaderboard-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0,1fr) 86px 72px 72px;
+  gap: 10px;
+  align-items: center;
+}
+.leaderboard-head {
+  padding: 9px 10px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+}
+.leaderboard-list { max-height: 430px; overflow-y: auto; scrollbar-color: var(--line) transparent; }
+.leaderboard-row {
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px;
+}
+.leaderboard-row.me { background: rgba(101,213,139,.07); border-left: 2px solid var(--green); }
+.leaderboard-position { color: var(--muted); }
+.leaderboard-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.leaderboard-points { color: var(--green); text-align: right; }
+.leaderboard-stat { color: var(--muted); text-align: right; }
+.rank-note { margin-top: 12px; color: var(--muted); font-size: 11px; line-height: 1.7; }
+@media (max-width: 600px) {
+  .leaderboard-head, .leaderboard-row { grid-template-columns: 36px minmax(0,1fr) 72px 54px; }
+  .leaderboard-head span:nth-child(5), .leaderboard-row span:nth-child(5) { display:none; }
 }
