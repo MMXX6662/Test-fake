@@ -1,61 +1,181 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>测试伪人</title>
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="测试伪人：在 60 秒匿名对话中判断对面是真人还是伪人。" />
+  <title>测试伪人</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-<div class="frame">
-<header>
-<div>+ 测试伪人 // TEST THE FAKE</div>
-<nav>
-<span>RANKING</span>
-<span>HISTORY</span>
-<span id="support">☕ SUPPORT</span>
-<span>● ONLINE 127</span>
-</nav>
-</header>
+  <div class="scanlines" aria-hidden="true"></div>
 
-<main>
-<section class="hero">
-<div class="status">
-SYSTEM STATUS <b>STABLE</b><br>
-VERSION 1.0.0
-</div>
-<h1>测试伪人</h1>
-<p>// 60秒聊天，判断对方是真人还是伪人</p>
-<div class="card">
-<label>ENTER YOUR NAME</label>
-<input id="name" maxlength="12" placeholder="输入昵称">
-<button onclick="startGame()">[ 开始测试 ]</button>
-</div>
+  <div class="app-shell">
+    <header class="topbar">
+      <button class="brand text-button" data-action="home" aria-label="返回首页">
+        <span class="brand-mark">+</span> 测试伪人 <span class="muted">// TEST THE FAKE</span>
+      </button>
+      <nav class="topnav" aria-label="主导航">
+        <button class="text-button" data-action="ranking">RANKING</button>
+        <button class="text-button" data-action="history">HISTORY</button>
+        <button class="text-button support-top" data-action="support">☕ SUPPORT</button>
+        <span class="online"><i></i> ONLINE <b id="onlineCount">--</b></span>
+      </nav>
+    </header>
 
-<div class="info">
-<div>
-ABOUT THIS GAME<br><br>
-&gt; 每局限时 60 秒<br>
-&gt; 最多 6 轮交流<br>
-&gt; 判断对方：真人 / 伪人
-</div>
-<div class="icon">▣ ? ▣</div>
-</div>
-</section>
-</main>
+    <main>
+      <section id="homeView" class="view home-view active" aria-labelledby="mainTitle">
+        <aside class="system-card" aria-label="系统状态">
+          <div><span>SYS_STATUS</span><b id="backendStatus">CHECKING</b></div>
+          <div><span>CHANNEL</span><b>S1</b></div>
+          <div><span>VERSION</span><b>2.0.0</b></div>
+        </aside>
 
-<footer>TEST_FAKE // V1.0 &nbsp;&nbsp;&nbsp; MADE BY INDIE DEV</footer>
-</div>
+        <div class="hero">
+          <p class="eyebrow">IDENTITY VERIFICATION CHANNEL</p>
+          <h1 id="mainTitle" data-text="测试伪人">测试伪人</h1>
+          <p class="subtitle">// 60 秒匿名聊天，判断对面是真人还是伪人</p>
+        </div>
 
-<div id="supportBox" class="modal">
-<div>
-<h3>支持作者 ¥3</h3>
-<div class="qr">二维码</div>
-<p>感谢支持项目维护</p>
-<button onclick="closeSupport()">关闭</button>
-</div>
-</div>
+        <section class="start-panel panel">
+          <div class="panel-title"><span></span> ENTER YOUR NAME <span></span></div>
+          <label class="sr-only" for="nickname">昵称</label>
+          <div class="input-shell">
+            <input id="nickname" maxlength="12" autocomplete="nickname" placeholder="输入昵称（1—12 字）" />
+            <span id="nameCount">0/12</span>
+          </div>
+          <p class="hint">匿名昵称只保存在本机，不需要登录。</p>
+          <button id="startButton" class="primary-button">[ 开始随机测试 ]</button>
+          <p class="match-note">系统优先匹配在线真人；等待超时后将接入随机伪人人格，身份不会提前公开。</p>
+        </section>
 
-<script src="game.js"></script>
+        <section class="about-panel panel">
+          <div>
+            <h2>ABOUT THIS GAME</h2>
+            <ul>
+              <li>每局限时 60 秒</li>
+              <li>每人最多发送 6 条消息</li>
+              <li>真人不足时由不同伪人人格补位</li>
+              <li>结束前选择「真人」或「伪人」</li>
+            </ul>
+          </div>
+          <div class="terminal-art" aria-hidden="true">
+            <pre>┌──────┐       ?       ┌──────┐
+│  ▒▒  │ · · · · · · · │  ▒▒  │
+│  ▒▒  │               │  ▒▒  │
+└──┬───┘               └───┬──┘
+   └── INPUT          INPUT ──┘</pre>
+          </div>
+        </section>
+      </section>
+
+      <section id="matchView" class="view match-view" aria-live="polite">
+        <div class="match-box panel">
+          <p class="eyebrow">SEARCHING CHANNEL</p>
+          <div class="radar" aria-hidden="true"><span></span><i></i></div>
+          <h2 id="matchStatus">正在寻找匿名对手</h2>
+          <p id="matchDetail">保持页面开启，系统正在检查真人频道。</p>
+          <div class="progress-line"><span></span></div>
+          <button id="cancelMatch" class="secondary-button">取消匹配</button>
+        </div>
+      </section>
+
+      <section id="gameView" class="view game-view" aria-labelledby="sessionTitle">
+        <header class="session-header">
+          <div>
+            <p class="eyebrow">SECURE CHAT SESSION</p>
+            <h2 id="sessionTitle">匿名频道已建立</h2>
+          </div>
+          <div class="session-stats">
+            <span>TIME <b id="timeLeft">60</b>s</span>
+            <span>MESSAGES <b id="messageCount">0</b>/6</span>
+          </div>
+        </header>
+
+        <div class="chat-layout">
+          <section class="chat-panel panel">
+            <div id="messageList" class="message-list" aria-live="polite"></div>
+            <div id="typingIndicator" class="typing hidden">对方正在输入<span>...</span></div>
+            <form id="chatForm" class="composer">
+              <label class="sr-only" for="messageInput">输入消息</label>
+              <textarea id="messageInput" maxlength="180" rows="2" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+              <div class="composer-footer">
+                <span id="messageLength">0/180</span>
+                <button id="sendButton" type="submit">SEND</button>
+              </div>
+            </form>
+          </section>
+
+          <aside class="game-sidebar">
+            <section class="panel compact-panel">
+              <h3>CURRENT PROTOCOL</h3>
+              <p id="protocolText">不要直接询问“你是不是 AI”。</p>
+            </section>
+            <section class="panel compact-panel">
+              <h3>IDENTITY CHECK</h3>
+              <p>观察语气、反应速度和细节，但不要过早下结论。</p>
+              <button id="judgeButton" class="danger-button">[ 提交判断 ]</button>
+            </section>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>TEST_FAKE // V2.0</span>
+      <span>NO LOGIN · NO CHAT LOG STORED</span>
+    </footer>
+  </div>
+
+  <button class="support-float" data-action="support">请作者喝瓶快乐水罢😋</button>
+
+  <dialog id="supportDialog" class="dialog support-dialog">
+    <button class="dialog-close" data-close-dialog aria-label="关闭">×</button>
+    <p class="eyebrow">SUPPORT THE AUTHOR</p>
+    <h2>请作者喝瓶快乐水罢😋</h2>
+    <img src="assets/reward.jpg" alt="作者的收款二维码" />
+    <p>扫码随意支持几块钱，感谢你的快乐水。</p>
+  </dialog>
+
+  <dialog id="judgeDialog" class="dialog judge-dialog">
+    <button class="dialog-close" data-close-dialog aria-label="关闭">×</button>
+    <p class="eyebrow">FINAL DECISION</p>
+    <h2>你认为对面是谁？</h2>
+    <div class="judge-grid">
+      <button data-guess="human"><b>真人</b><span>真实玩家</span></button>
+      <button data-guess="ai"><b>伪人</b><span>AI 对手</span></button>
+    </div>
+    <p class="hint">提交后不可修改。</p>
+  </dialog>
+
+  <dialog id="resultDialog" class="dialog result-dialog">
+    <p class="eyebrow">SESSION RESULT</p>
+    <h2 id="resultTitle">判断完成</h2>
+    <div id="resultSymbol" class="result-symbol">?</div>
+    <p id="resultText"></p>
+    <p id="personaText" class="persona-text"></p>
+    <div class="result-score">本局积分 <b id="roundScore">+0</b></div>
+    <button id="playAgain" class="primary-button">[ 再来一局 ]</button>
+  </dialog>
+
+  <dialog id="historyDialog" class="dialog data-dialog">
+    <button class="dialog-close" data-close-dialog aria-label="关闭">×</button>
+    <p class="eyebrow">LOCAL RECORD</p>
+    <h2>对局历史</h2>
+    <div id="historyContent"></div>
+  </dialog>
+
+  <dialog id="rankingDialog" class="dialog data-dialog">
+    <button class="dialog-close" data-close-dialog aria-label="关闭">×</button>
+    <p class="eyebrow">PERSONAL RANK</p>
+    <h2>本机战绩</h2>
+    <div id="rankingContent"></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
